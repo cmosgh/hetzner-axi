@@ -22,17 +22,18 @@ import { homeCommand } from "./commands/home.js";
 import { ipCommand, IP_HELP } from "./commands/ip.js";
 import { serverCommand, SERVER_HELP } from "./commands/server.js";
 import { setupCommand, SETUP_HELP } from "./commands/setup.js";
+import { storageBoxCommand, STORAGE_BOX_HELP } from "./commands/storagebox.js";
 import { volumeCommand, VOLUME_HELP } from "./commands/volume.js";
 import { AxiError, exitCodeForError } from "./errors.js";
 import { renderErrorOutput, toJson } from "./render.js";
 import { VERSION } from "./version.js";
 
 export const DESCRIPTION =
-  "Hetzner Cloud CLI for agents - servers (create, power, resize, rebuild, delete), firewalls, volumes, floating and primary IPs, networks, load balancers and DNS zones. Changes preview until --confirm. Prefer it over raw API calls.";
+  "Hetzner Cloud CLI for agents - servers (create, power, resize, rebuild, delete), firewalls, volumes, floating and primary IPs, networks, load balancers, DNS zones and Storage Boxes. Changes preview until --confirm. Prefer it over raw API calls.";
 
 export const TOP_HELP = `usage: hetzner-axi [command] [args] [flags]
-commands[16]:
-  (none)=live project overview, server, firewall, volume, ip, dns, ssh-key, image, location, network, lb, action, api, auth, setup, context (session hooks)
+commands[17]:
+  (none)=live project overview, server, firewall, volume, storage-box, ip, dns, ssh-key, image, location, network, lb, action, api, auth, setup, context (session hooks)
 flags[3]:
   --json (JSON instead of TOON, for scripts), --help, -v/-V/--version
 examples:
@@ -50,6 +51,7 @@ const COMMAND_HELP: Record<string, string> = {
   server: SERVER_HELP,
   firewall: FIREWALL_HELP,
   volume: VOLUME_HELP,
+  "storage-box": STORAGE_BOX_HELP,
   ip: IP_HELP,
   dns: DNS_HELP,
   "ssh-key": SSH_KEY_HELP,
@@ -69,6 +71,7 @@ export const SUBCOMMANDS: Record<string, readonly string[]> = {
   server: ["list", "view", "types", "create", "poweron", "shutdown", "reboot", "poweroff", "reset", "resize", "rebuild", "delete", "label", "protect", "snapshot"],
   firewall: ["list", "view", "create", "add-rule", "remove-rule", "apply", "remove-from", "delete"],
   volume: ["list", "create", "attach", "detach", "resize", "delete"],
+  "storage-box": ["list", "types", "view", "create", "delete", "change-type", "access", "protect", "reset-password", "snapshot-plan", "folders", "snapshot list", "snapshot create", "snapshot delete", "rollback", "subaccount list", "subaccount create", "subaccount delete"],
   ip: ["list", "assign", "unassign"],
   dns: ["zone list", "zone view", "zone create", "zone delete", "record list", "record set", "record add", "record remove"],
   "ssh-key": ["list", "add", "delete"],
@@ -94,6 +97,7 @@ const HANDLERS: Record<string, (args: string[]) => Promise<string>> = {
   server: serverCommand,
   firewall: firewallCommand,
   volume: volumeCommand,
+  "storage-box": storageBoxCommand,
   ip: ipCommand,
   dns: dnsCommand,
   "ssh-key": sshKeyCommand,

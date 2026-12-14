@@ -601,7 +601,8 @@ describe("help", () => {
   it("lists the subcommands each command accepts, as session capture records them", async () => {
     const { calls } = mockApi([]);
     const listed = async (...argv: string[]) => /subcommands: (.+)$/m.exec(helpText((await run(...argv, "nope")).stdout))![1]!.split(", ");
-    for (const [command, subs] of commands) if (command !== "dns" && command !== "context") expect(await listed(command), command).toEqual(subs);
+    for (const [command, subs] of commands) if (command !== "dns" && command !== "context") expect(await listed(command), command).toEqual([...new Set(subs.map((s) => s.split(" ")[0]))]);
+    for (const group of ["snapshot", "subaccount"]) expect((await listed("storage-box", group)).map((s) => `${group} ${s}`)).toEqual(SUBCOMMANDS["storage-box"]!.filter((s) => s.startsWith(`${group} `)));
     for (const group of ["zone", "record"]) expect((await listed("dns", group)).map((s) => `${group} ${s}`)).toEqual(SUBCOMMANDS["dns"]!.filter((s) => s.startsWith(`${group} `)));
     expect(calls).toHaveLength(0);
   });

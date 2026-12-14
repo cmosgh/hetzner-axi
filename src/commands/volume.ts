@@ -148,6 +148,7 @@ async function volumeAttach(args: string[]): Promise<string> {
   const parsed = parseArgs(args, [{ name: "--server" }, { name: "--automount", boolean: true }, ...WAIT_FLAGS], command);
   const usage = `${command} <volume> --server <name|id>`;
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   const serverRef = requireFlag(parsed, "--server", usage);
   const [volume, server] = await Promise.all([findOne("volumes", "volume", ref!), findOne("servers", "server", serverRef)]);
   const name = str(volume["name"]);
@@ -157,7 +158,7 @@ async function volumeAttach(args: string[]): Promise<string> {
     throw usageError(`${name} is in ${str(obj(volume["location"])["name"])} but ${str(server["name"])} is in ${str(obj(server["location"])["name"])}`);
   }
   const response = await hcloud(`/volumes/${num(volume["id"])}/actions/attach`, { method: "POST", body: { server: num(server["id"]), automount: bool(parsed, "--automount") } });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed));
+  const { result, text } = await settle(response["action"], seconds);
   return out(block({ volume: name, server: str(server["name"]), result: `attach ${text}`, device: str(volume["linux_device"]) }), helpBlock(runningHelp(result)));
 }
 
@@ -165,6 +166,7 @@ async function volumeDetach(args: string[]): Promise<string> {
   const command = "hetzner-axi volume detach";
   const parsed = parseArgs(args, [CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const [ref] = expectPositionals(parsed, 1, `${command} <volume> --confirm`);
+  const seconds = waitSeconds(parsed);
   const volume = await findOne("volumes", "volume", ref!);
   const name = str(volume["name"]);
   if (!num(volume["server"])) return block({ volume: name, result: "already detached (no-op)" });
@@ -172,7 +174,7 @@ async function volumeDetach(args: string[]): Promise<string> {
     return preview({ volume: name, server: num(volume["server"]), effect: "detaches the block device; unmount it on the server first" }, rerunCommand(command, args));
   }
   const response = await hcloud(`/volumes/${num(volume["id"])}/actions/detach`, { method: "POST" });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed));
+  const { result, text } = await settle(response["action"], seconds);
   return out(block({ volume: name, result: `detach ${text}` }), helpBlock(runningHelp(result)));
 }
 
@@ -181,6 +183,7 @@ async function volumeResize(args: string[]): Promise<string> {
   const parsed = parseArgs(args, [{ name: "--size" }, CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const usage = `${command} <volume> --size <GB> --confirm`;
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   const size = sizeFlag(flag(parsed, "--size"), usage);
   const volume = await findOne("volumes", "volume", ref!);
   const name = str(volume["name"]);
@@ -191,7 +194,7 @@ async function volumeResize(args: string[]): Promise<string> {
     return preview({ volume: name, size_gb: `${current} -> ${size}`, eur_month: `${(await volumePrice(current)) ?? "?"} -> ${(await volumePrice(size)) ?? "?"}`, effect: "cannot be shrunk again" }, rerunCommand(command, args));
   }
   const response = await hcloud(`/volumes/${num(volume["id"])}/actions/resize`, { method: "POST", body: { size } });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed));
+  const { result, text } = await settle(response["action"], seconds);
   return out(block({ volume: name, result: `resize to ${size} GB ${text}` }), helpBlock([...runningHelp(result), "Grow the filesystem on the server: resize2fs <device> (ext4) or xfs_growfs <mountpoint> (xfs)"]));
 }
 

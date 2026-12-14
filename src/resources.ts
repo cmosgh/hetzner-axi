@@ -11,6 +11,7 @@ const LIST_NOUNS: Record<string, string> = {
   ssh_keys: "ssh-key",
   networks: "network",
   load_balancers: "lb",
+  storage_boxes: "storage-box",
 };
 
 /** Resolve a resource by numeric id or exact name; misses list close names. */
@@ -23,10 +24,11 @@ export async function findOne(collection: string, key: string, ref: string, labe
       // Fall through: a numeric-looking name.
     }
   }
-  const byName = arr((await hcloud(`/${collection}`, { query: { name: ref } }))[`${key}s`]).map(obj);
+  const plural = key.endsWith("x") ? `${key}es` : `${key}s`;
+  const byName = arr((await hcloud(`/${collection}`, { query: { name: ref } }))[plural]).map(obj);
   const match = byName.find((item) => str(item["name"]) === ref);
   if (match) return match;
-  const all = (await listAll(`/${collection}`, `${key}s`, {}, 200)).items.map((item) => str(item["name"]));
+  const all = (await listAll(`/${collection}`, plural, {}, 200)).items.map((item) => str(item["name"]));
   const close = all.filter((name) => name.toLowerCase().includes(ref.toLowerCase()) || ref.toLowerCase().includes(name.toLowerCase()));
   const noun = LIST_NOUNS[collection];
   throw axiError(`no ${label} named '${ref}'`, "NOT_FOUND", [
@@ -96,8 +98,8 @@ export function preview(what: Obj, rerun: string, extraHelp: string[] = []): str
 }
 
 /** Wait for an action and describe the outcome in one value. */
-export async function settle(action: unknown, seconds: number): Promise<{ result: ActionResult; text: string }> {
-  const result = await waitAction(action, seconds);
+export async function settle(action: unknown, seconds: number, actionsPath?: string): Promise<{ result: ActionResult; text: string }> {
+  const result = await waitAction(action, seconds, actionsPath);
   return { result, text: result.status === "success" ? "done" : `running (action ${result.id})` };
 }
 

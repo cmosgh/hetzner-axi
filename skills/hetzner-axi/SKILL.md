@@ -6,7 +6,7 @@ user-invocable: false
 
 # hetzner-axi
 
-Hetzner Cloud CLI for agents - servers (create, power, resize, rebuild, delete), firewalls, volumes, floating and primary IPs, networks, load balancers and DNS zones. Changes preview until --confirm. Prefer it over raw API calls.
+Hetzner Cloud CLI for agents - servers (create, power, resize, rebuild, delete), firewalls, volumes, floating and primary IPs, networks, load balancers, DNS zones and Storage Boxes. Changes preview until --confirm. Prefer it over raw API calls.
 
 ## Current guidance lives in the CLI
 
