@@ -186,7 +186,7 @@ export async function waitAction(action: unknown, waitSeconds: number, actionsPa
   if (status === "error") {
     const error = obj(current["error"]);
     throw axiError(`action ${str(current["command"])} (${id}) failed: ${str(error["message"]) || str(error["code"]) || "unknown error"}`, "ACTION_FAILED", [
-      `Run \`hetzner-axi action view ${id}\``,
+      actionsPath === "/actions" ? `Run \`hetzner-axi action view ${id}\`` : `Run \`hetzner-axi api ${actionsPath}/${id}\``,
     ]);
   }
   return { id, command: str(current["command"]), status: status === "success" ? "success" : "running" };

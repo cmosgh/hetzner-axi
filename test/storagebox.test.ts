@@ -185,6 +185,85 @@ describe("storage-box changes", () => {
   });
 });
 
+describe("destructive paths", () => {
+  const snap = { id: 31, storage_box: 77, name: "2026-12-14T03-30-00", labels: {}, stats: { size: 1024, size_filesystem: 2048 }, is_automatic: true, created: new Date().toISOString() };
+
+  it("rejects an invalid --wait before any request", async () => {
+    for (const argv of [
+      ["delete", "backup", "--confirm", "--wait", "0"],
+      ["rollback", "backup", "31", "--confirm", "--wait", "0"],
+      ["reset-password", "backup", "--random-password", "--confirm", "--wait", "x"],
+      ["snapshot", "delete", "backup", "31", "--confirm", "--wait", "0"],
+    ]) {
+      const { calls } = mockApi([]);
+      expect((await run("storage-box", ...argv)).exitCode, argv.join(" ")).toBe(2);
+      expect(calls, argv.join(" ")).toEqual([]);
+    }
+  });
+
+  it("delete with --confirm deletes and waits on the Storage Box action", async () => {
+    const { calls } = mockApi([
+      { path: "/storage_boxes", json: page("storage_boxes", [box()]) },
+      { method: "DELETE", path: "/storage_boxes/77", json: { action: running(12, "delete_storage_box") } },
+      { path: "/storage_boxes/actions/12", json: { action: done(12) } },
+    ]);
+    expect(decode((await run("storage-box", "delete", "backup", "--confirm")).stdout)).toEqual({ storage_box: "backup", result: "delete done" });
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toContain("GET /storage_boxes/actions/12");
+  });
+
+  it("rollback previews, then sends the snapshot id", async () => {
+    const routes = [
+      { path: "/storage_boxes", json: page("storage_boxes", [box()]) },
+      { path: "/storage_boxes/77/snapshots", json: page("snapshots", [snap]) },
+      { method: "POST", path: "/storage_boxes/77/actions/rollback_snapshot", json: { action: done(13) } },
+    ];
+    let { calls } = mockApi(routes);
+    expect(decode((await run("storage-box", "rollback", "backup", snap.name)).stdout)).toMatchObject({ preview: { snapshot: snap.name } });
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    ({ calls } = mockApi(routes));
+    expect(decode((await run("storage-box", "rollback", "backup", snap.name, "--confirm")).stdout)).toMatchObject({ result: `rollback to ${snap.name} done` });
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ snapshot: "31" });
+  });
+
+  it("snapshot create and delete", async () => {
+    const { calls } = mockApi([
+      { path: "/storage_boxes", json: page("storage_boxes", [box()]) },
+      { path: "/storage_boxes/77/snapshots", json: page("snapshots", [snap]) },
+      { method: "POST", path: "/storage_boxes/77/snapshots", json: { snapshot: { id: 32, storage_box: 77 }, action: done(14) } },
+      { method: "DELETE", path: "/storage_boxes/77/snapshots/31", json: { action: done(15) } },
+    ]);
+    expect(decode((await run("storage-box", "snapshot", "create", "backup", "--label", "why=pre-migration")).stdout)).toMatchObject({ snapshot_id: 32, result: "snapshot done" });
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ labels: { why: "pre-migration" } });
+    expect(decode((await run("storage-box", "snapshot", "delete", "backup", "31")).stdout)).toHaveProperty("preview");
+    expect(decode((await run("storage-box", "snapshot", "delete", "backup", "31", "--confirm")).stdout)).toMatchObject({ result: "delete done" });
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("reset-password previews, then sends a policy-conform password it never prints", async () => {
+    const { calls } = mockApi([
+      { path: "/storage_boxes", json: page("storage_boxes", [box()]) },
+      { method: "POST", path: "/storage_boxes/77/actions/reset_password", json: { action: done(16) } },
+    ]);
+    expect(decode((await run("storage-box", "reset-password", "backup", "--random-password")).stdout)).toHaveProperty("preview");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    const { stdout } = await run("storage-box", "reset-password", "backup", "--random-password", "--confirm");
+    const { password } = calls.find((c) => c.method === "POST")!.body as { password: string };
+    expect(() => checkPassword(password)).not.toThrow();
+    expect(stdout).not.toContain(password);
+  });
+
+  it("a failed action points at the Storage Box action endpoint", async () => {
+    mockApi([
+      { path: "/storage_boxes", json: page("storage_boxes", [box()]) },
+      { method: "DELETE", path: "/storage_boxes/77", json: { action: { id: 17, command: "delete_storage_box", status: "error", error: { code: "failed", message: "box is busy" } } } },
+    ]);
+    const { stdout, exitCode } = await run("storage-box", "delete", "backup", "--confirm");
+    expect(exitCode).not.toBe(0);
+    expect(stdout).toContain("box is busy");
+    expect(stdout).toContain("hetzner-axi api /storage_boxes/actions/17");
+  });
+});
+
 describe("passwords", () => {
   it("random passwords always meet the Hetzner policy", () => {
     for (let i = 0; i < 200; i++) expect(() => checkPassword(randomPassword())).not.toThrow();

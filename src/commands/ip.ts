@@ -80,6 +80,7 @@ async function ipAssign(args: string[]): Promise<string> {
   const parsed = parseArgs(args, [{ name: "--server" }, CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const usage = `${command} <ip> --server <name|id> --confirm`;
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   const serverRef = requireFlag(parsed, "--server", usage);
   const [address, server] = await Promise.all([findAddress(ref!), findOne("servers", "server", serverRef)]);
   const ip = str(address.raw["ip"]);
@@ -100,7 +101,7 @@ async function ipAssign(args: string[]): Promise<string> {
     address.kind === "floating"
       ? await hcloud(`/floating_ips/${id}/actions/assign`, { method: "POST", body: { server: num(server["id"]) } })
       : await hcloud(`/primary_ips/${id}/actions/assign`, { method: "POST", body: { assignee_type: "server", assignee_id: num(server["id"]) } });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed));
+  const { result, text } = await settle(response["action"], seconds);
   return out(block({ ip, server: name, result: `assign ${text}` }), helpBlock(runningHelp(result)));
 }
 
@@ -108,6 +109,7 @@ async function ipUnassign(args: string[]): Promise<string> {
   const command = "hetzner-axi ip unassign";
   const parsed = parseArgs(args, [CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const [ref] = expectPositionals(parsed, 1, `${command} <ip> --confirm`);
+  const seconds = waitSeconds(parsed);
   const address = await findAddress(ref!);
   const ip = str(address.raw["ip"]);
   const current = assignee(address);
@@ -119,6 +121,6 @@ async function ipUnassign(args: string[]): Promise<string> {
   if (!bool(parsed, "--confirm")) return preview({ ip, kind: address.kind, server: current, effect: "the server stops answering on this IP" }, rerunCommand(command, args));
   const id = num(address.raw["id"]);
   const response = await hcloud(`/${address.kind === "floating" ? "floating_ips" : "primary_ips"}/${id}/actions/unassign`, { method: "POST" });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed));
+  const { result, text } = await settle(response["action"], seconds);
   return out(block({ ip, result: `unassign ${text}` }), helpBlock(runningHelp(result)));
 }

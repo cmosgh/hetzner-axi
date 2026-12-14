@@ -371,6 +371,7 @@ async function boxDelete(args: string[]): Promise<string> {
   const command = "hetzner-axi storage-box delete";
   const parsed = parseArgs(args, [CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const [ref] = expectPositionals(parsed, 1, `${command} <box> --confirm`);
+  const seconds = waitSeconds(parsed);
   const box = await findBox(ref!);
   const name = str(box["name"]);
   if (obj(box["protection"])["delete"] === true) throw axiError(`${name} has delete protection`, "PROTECTED", [`Run \`hetzner-axi storage-box protect ${shellQuote(name)} --delete off\` first`]);
@@ -378,7 +379,7 @@ async function boxDelete(args: string[]): Promise<string> {
     return preview({ storage_box: name, type: str(obj(box["storage_box_type"])["name"]), used_gb: gbOf(obj(box["stats"])["size"]), effect: "cancels the box and deletes all its data, snapshots and subaccounts" }, rerunCommand(command, args));
   }
   const response = await hcloud(boxPath(box), { method: "DELETE" });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed), ACTIONS);
+  const { result, text } = await settle(response["action"], seconds, ACTIONS);
   return out(block({ storage_box: name, result: `delete ${text}` }), helpBlock(runningHint(result)));
 }
 
@@ -387,6 +388,7 @@ async function boxChangeType(args: string[]): Promise<string> {
   const parsed = parseArgs(args, [{ name: "--type" }, CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const usage = `${command} <box> --type <name> --confirm`;
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   const typeName = requireFlag(parsed, "--type", usage);
   const box = await findBox(ref!);
   const name = str(box["name"]);
@@ -408,7 +410,7 @@ async function boxChangeType(args: string[]): Promise<string> {
     );
   }
   const response = await hcloud(`${boxPath(box)}/actions/change_type`, { method: "POST", body: { storage_box_type: str(target["name"]) } });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed), ACTIONS);
+  const { result, text } = await settle(response["action"], seconds, ACTIONS);
   return out(block({ storage_box: name, result: `change to ${str(target["name"])} ${text}` }), helpBlock(runningHint(result)));
 }
 
@@ -420,6 +422,7 @@ async function boxAccess(args: string[]): Promise<string> {
   const parsed = parseArgs(args, [...ACCESS_FLAGS(names), CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const usage = `${command} <box> --ssh on [--external off ...]`;
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   const wanted = accessFrom(parsed, names);
   if (Object.keys(wanted).length === 0) throw usageError("pass at least one of --ssh, --samba, --webdav, --external, --zfs", [usage]);
   const box = await findBox(ref!);
@@ -432,7 +435,7 @@ async function boxAccess(args: string[]): Promise<string> {
     return preview({ storage_box: name, access: `${accessSummary(current)} -> ${accessSummary(next)}`, effect: "clients using a protocol turned off lose access" }, rerunCommand(command, args));
   }
   const response = await hcloud(`${boxPath(box)}/actions/update_access_settings`, { method: "POST", body: Object.fromEntries(changes) });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed), ACTIONS);
+  const { result, text } = await settle(response["action"], seconds, ACTIONS);
   return out(block({ storage_box: name, access: accessSummary(next), result: `update ${text}` }), helpBlock(runningHint(result)));
 }
 
@@ -441,13 +444,14 @@ async function boxProtect(args: string[]): Promise<string> {
   const parsed = parseArgs(args, [{ name: "--delete" }, ...WAIT_FLAGS], command);
   const usage = `${command} <box> --delete <on|off>`;
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   if (flag(parsed, "--delete") === undefined) throw usageError("--delete is required", [usage]);
   const on = enumFlag(parsed, "--delete", ["on", "off"] as const, "on") === "on";
   const box = await findBox(ref!);
   const name = str(box["name"]);
   if ((obj(box["protection"])["delete"] === true) === on) return block({ storage_box: name, delete_protection: on, result: "already set (no-op)" });
   const response = await hcloud(`${boxPath(box)}/actions/change_protection`, { method: "POST", body: { delete: on } });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed), ACTIONS);
+  const { result, text } = await settle(response["action"], seconds, ACTIONS);
   return out(block({ storage_box: name, delete_protection: on, result: `update ${text}` }), helpBlock(runningHint(result)));
 }
 
@@ -456,6 +460,7 @@ async function boxResetPassword(args: string[]): Promise<string> {
   const parsed = parseArgs(args, [...PASSWORD_FLAGS, CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const usage = `${command} <box> (--password-stdin | --random-password) --confirm`;
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   if (bool(parsed, "--password-stdin") === bool(parsed, "--random-password")) throw usageError("pass exactly one of --password-stdin or --random-password", [usage]);
   const confirm = bool(parsed, "--confirm");
   const secret = confirm ? passwordFrom(parsed, usage) : undefined;
@@ -463,7 +468,7 @@ async function boxResetPassword(args: string[]): Promise<string> {
   const name = str(box["name"]);
   if (!confirm) return preview({ storage_box: name, effect: "replaces the main password; password logins with the old one stop working" }, rerunCommand(command, args));
   const response = await hcloud(`${boxPath(box)}/actions/reset_password`, { method: "POST", body: { password: secret!.password } });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed), ACTIONS);
+  const { result, text } = await settle(response["action"], seconds, ACTIONS);
   return out(block({ storage_box: name, result: `password reset ${text}`, password: secret!.source }), helpBlock(runningHint(result)));
 }
 
@@ -472,6 +477,7 @@ async function boxSnapshotPlan(args: string[]): Promise<string> {
   const parsed = parseArgs(args, [{ name: "--max" }, { name: "--hour" }, { name: "--minute" }, { name: "--day-of-week" }, { name: "--day-of-month" }, { name: "--off", boolean: true }, CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const usage = `${command} <box> --max <n> --hour <0-23> --minute <0-59> | --off`;
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   const off = bool(parsed, "--off");
   const timing = ["--max", "--hour", "--minute", "--day-of-week", "--day-of-month"].filter((f) => flag(parsed, f) !== undefined);
   if (off && timing.length > 0) throw usageError(`--off takes no schedule flags (got ${timing.join(", ")})`, [usage]);
@@ -491,7 +497,6 @@ async function boxSnapshotPlan(args: string[]): Promise<string> {
   const box = await findBox(ref!);
   const name = str(box["name"]);
   const current = box["snapshot_plan"] ? obj(box["snapshot_plan"]) : undefined;
-  const seconds = waitSeconds(parsed);
   if (off) {
     if (!current) return block({ storage_box: name, snapshot_plan: "none", result: "already off (no-op)" });
     if (!bool(parsed, "--confirm")) return preview({ storage_box: name, effect: "stops automatic snapshots; existing ones stay" }, rerunCommand(command, args));
@@ -537,21 +542,23 @@ async function snapshotCommand(args: string[]): Promise<string> {
     const command = `${base} create`;
     const parsed = parseArgs(rest, [{ name: "--label", repeatable: true }, ...WAIT_FLAGS], command);
     const [ref] = expectPositionals(parsed, 1, `${command} <box>`);
+    const seconds = waitSeconds(parsed);
     const labels = parseLabels(flags(parsed, "--label"));
     const box = await findBox(ref!);
     const created = await hcloud(`${boxPath(box)}/snapshots`, { method: "POST", body: Object.keys(labels).length > 0 ? { labels } : {} });
-    const { result, text } = await settle(created["action"], waitSeconds(parsed), ACTIONS);
+    const { result, text } = await settle(created["action"], seconds, ACTIONS);
     return out(block({ storage_box: str(box["name"]), snapshot_id: num(obj(created["snapshot"])["id"]), result: `snapshot ${text}` }), helpBlock(runningHint(result)));
   }
   if (sub === "delete") {
     const command = `${base} delete`;
     const parsed = parseArgs(rest, [CONFIRM_FLAG, ...WAIT_FLAGS], command);
     const [ref, snapRef] = expectPositionals(parsed, 2, `${command} <box> <snapshot> --confirm`);
+    const seconds = waitSeconds(parsed);
     const box = await findBox(ref!);
     const snapshot = await findChild(box, "snapshots", snapRef!);
     if (!bool(parsed, "--confirm")) return preview({ storage_box: str(box["name"]), snapshot: str(snapshot["name"]), effect: "deletes the snapshot permanently" }, rerunCommand(command, rest));
     const response = await hcloud(`${boxPath(box)}/snapshots/${num(snapshot["id"])}`, { method: "DELETE" });
-    const { result, text } = await settle(response["action"], waitSeconds(parsed), ACTIONS);
+    const { result, text } = await settle(response["action"], seconds, ACTIONS);
     return out(block({ snapshot: str(snapshot["name"]), result: `delete ${text}` }), helpBlock(runningHint(result)));
   }
   throw usageError(sub ? `unknown storage-box snapshot subcommand '${sub}'` : "missing storage-box snapshot subcommand", ["subcommands: list, create, delete"]);
@@ -561,6 +568,7 @@ async function boxRollback(args: string[]): Promise<string> {
   const command = "hetzner-axi storage-box rollback";
   const parsed = parseArgs(args, [CONFIRM_FLAG, ...WAIT_FLAGS], command);
   const [ref, snapRef] = expectPositionals(parsed, 2, `${command} <box> <snapshot> --confirm`);
+  const seconds = waitSeconds(parsed);
   const box = await findBox(ref!);
   const snapshot = await findChild(box, "snapshots", snapRef!);
   const name = str(box["name"]);
@@ -568,7 +576,7 @@ async function boxRollback(args: string[]): Promise<string> {
     return preview({ storage_box: name, snapshot: str(snapshot["name"]), created: relTime(snapshot["created"]), effect: "replaces all data with the snapshot; changes since then are lost" }, rerunCommand(command, args));
   }
   const response = await hcloud(`${boxPath(box)}/actions/rollback_snapshot`, { method: "POST", body: { snapshot: String(num(snapshot["id"])) } });
-  const { result, text } = await settle(response["action"], waitSeconds(parsed), ACTIONS);
+  const { result, text } = await settle(response["action"], seconds, ACTIONS);
   return out(block({ storage_box: name, result: `rollback to ${str(snapshot["name"])} ${text}` }), helpBlock(runningHint(result)));
 }
 
@@ -593,13 +601,14 @@ async function subaccountCommand(args: string[]): Promise<string> {
     const command = `${base} delete`;
     const parsed = parseArgs(rest, [CONFIRM_FLAG, ...WAIT_FLAGS], command);
     const [ref, subRef] = expectPositionals(parsed, 2, `${command} <box> <subaccount> --confirm`);
+    const seconds = waitSeconds(parsed);
     const box = await findBox(ref!);
     const account = await findChild(box, "subaccounts", subRef!);
     if (!bool(parsed, "--confirm")) {
       return preview({ subaccount: str(account["name"]), username: str(account["username"]), effect: `removes the login; the files in ${str(account["home_directory"])} stay` }, rerunCommand(command, rest));
     }
     const response = await hcloud(`${boxPath(box)}/subaccounts/${num(account["id"])}`, { method: "DELETE" });
-    const { result, text } = await settle(response["action"], waitSeconds(parsed), ACTIONS);
+    const { result, text } = await settle(response["action"], seconds, ACTIONS);
     return out(block({ subaccount: str(account["name"]), result: `delete ${text}` }), helpBlock(runningHint(result)));
   }
   throw usageError(sub ? `unknown storage-box subaccount subcommand '${sub}'` : "missing storage-box subaccount subcommand", ["subcommands: list, create, delete"]);
@@ -611,6 +620,7 @@ async function subaccountCreate(args: string[]): Promise<string> {
   const names: AccessFlag[] = ["ssh", "samba", "webdav", "external"];
   const parsed = parseArgs(args, [{ name: "--home" }, { name: "--name" }, ...PASSWORD_FLAGS, ...ACCESS_FLAGS(names), { name: "--readonly", boolean: true }, { name: "--label", repeatable: true }, ...WAIT_FLAGS], command);
   const [ref] = expectPositionals(parsed, 1, usage);
+  const seconds = waitSeconds(parsed);
   const home = requireFlag(parsed, "--home", usage);
   if (!/^[a-zA-Z0-9._\-/]+$/.test(home) || home.startsWith("/")) throw usageError(`invalid --home '${home}'`, ["Letters, digits, '.', '_', '-' and '/'; no leading slash"]);
   const subName = flag(parsed, "--name");
@@ -630,7 +640,7 @@ async function subaccountCreate(args: string[]): Promise<string> {
       ...(Object.keys(labels).length > 0 ? { labels } : {}),
     },
   });
-  const { result, text } = await settle(created["action"], waitSeconds(parsed), ACTIONS);
+  const { result, text } = await settle(created["action"], seconds, ACTIONS);
   const account = obj(created["subaccount"]);
   return out(
     block({ storage_box: str(box["name"]), subaccount_id: num(account["id"]), home, result: `created (${text})`, password: secret.source }),
