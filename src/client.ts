@@ -4,6 +4,8 @@ import { arr, num, obj, str, type Obj } from "./render.js";
 import { VERSION } from "./version.js";
 
 const DEFAULT_BASE = "https://api.hetzner.cloud/v1";
+/** The newer Hetzner API (Storage Boxes): same project token, another host. */
+const DEFAULT_HETZNER_BASE = "https://api.hetzner.com/v1";
 const DEFAULT_TIMEOUT_MS = 30_000;
 /** The API maximum; fewer round trips for list commands. */
 export const PER_PAGE = 50;
@@ -19,14 +21,24 @@ export interface RequestOptions {
   credentials?: Credentials;
 }
 
-export function apiBase(): string {
-  const override = process.env["HETZNER_AXI_API_BASE"];
-  if (!override) return DEFAULT_BASE;
+function baseFromEnv(variable: string, fallback: string): string {
+  const override = process.env[variable];
+  if (!override) return fallback;
   const url = new URL(override);
   const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
   // The bearer token goes wherever this points - never plain HTTP to a remote host.
-  if (url.protocol !== "https:" && !local) throw axiError("HETZNER_AXI_API_BASE must use https", "VALIDATION_ERROR");
+  if (url.protocol !== "https:" && !local) throw axiError(`${variable} must use https`, "VALIDATION_ERROR");
   return override.replace(/\/+$/, "");
+}
+
+/** Paths served by api.hetzner.com instead of the Cloud API. */
+export function isHetznerApiPath(path: string): boolean {
+  return /^\/storage_box(es|_types)(\/|\?|$)/.test(path);
+}
+
+/** The API base for a path: Storage Box paths go to api.hetzner.com, everything else to the Cloud API. */
+export function apiBase(path = ""): string {
+  return isHetznerApiPath(path) ? baseFromEnv("HETZNER_AXI_HETZNER_API_BASE", DEFAULT_HETZNER_BASE) : baseFromEnv("HETZNER_AXI_API_BASE", DEFAULT_BASE);
 }
 
 export function buildUrl(base: string, path: string, query?: Query): URL {
@@ -97,7 +109,7 @@ function errorForStatus(status: number, bodyText: string, method: string): AxiEr
 export async function hcloud(path: string, options: RequestOptions = {}): Promise<Obj> {
   const method = options.method ?? "GET";
   const credentials = options.credentials ?? (await requireCredentials());
-  const url = buildUrl(apiBase(), path, options.query);
+  const url = buildUrl(apiBase(path), path, options.query);
   const headers: Record<string, string> = {
     Accept: "application/json",
     Authorization: `Bearer ${credentials.token}`,
@@ -160,7 +172,7 @@ export interface ActionResult {
  * Poll an action until it finishes or `waitSeconds` passes. A failed action
  * throws; one still running after the wait is returned as "running".
  */
-export async function waitAction(action: unknown, waitSeconds: number): Promise<ActionResult> {
+export async function waitAction(action: unknown, waitSeconds: number, actionsPath = "/actions"): Promise<ActionResult> {
   // Overridable so tests do not sleep.
   const pollMs = Number(process.env["HETZNER_AXI_POLL_MS"] ?? 1000);
   let current = obj(action);
@@ -168,7 +180,7 @@ export async function waitAction(action: unknown, waitSeconds: number): Promise<
   const deadline = Date.now() + waitSeconds * 1000;
   while (str(current["status"]) === "running" && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, pollMs));
-    current = obj((await hcloud(`/actions/${id}`))["action"]);
+    current = obj((await hcloud(`${actionsPath}/${id}`))["action"]);
   }
   const status = str(current["status"]);
   if (status === "error") {

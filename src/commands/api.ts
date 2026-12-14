@@ -4,7 +4,7 @@ import { usageError } from "../errors.js";
 import { block, helpBlock, out, rerunCommand, type Obj } from "../render.js";
 
 export const API_HELP = `usage: hetzner-axi api [GET|POST|PUT|DELETE] <path> [flags]
-Escape hatch for any Hetzner Cloud API endpoint (paths below https://api.hetzner.cloud/v1), sent with the active context's token.
+Escape hatch for any Hetzner API endpoint, sent with the active context's token: paths below https://api.hetzner.cloud/v1, and /storage_boxes and /storage_box_types below https://api.hetzner.com/v1.
 flags:
   --query <key=value> (repeatable), --data <json> (request body), --full (do not truncate long strings), --confirm (required for DELETE)
 examples[3]:

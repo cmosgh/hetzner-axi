@@ -2,7 +2,7 @@
 
 Agent-ergonomic **Hetzner Cloud** CLI, built on the [AXI](https://axi.md) principles: token-efficient [TOON](https://toonformat.dev/) output, minimal schemas, definitive empty states, structured errors, idempotent mutations, and next-step hints.
 
-It talks to the Hetzner Cloud API directly - no `hcloud` binary needed. Everything that costs money, cuts traffic or destroys data **previews until `--confirm`**, and every mutation waits for Hetzner's asynchronous action to finish.
+It talks to the Hetzner Cloud API directly - no `hcloud` binary needed - and to the newer Hetzner API (`api.hetzner.com`) for Storage Boxes, with the same project token. Everything that costs money, cuts traffic or destroys data **previews until `--confirm`**, and every mutation waits for Hetzner's asynchronous action to finish.
 
 ```
 $ hetzner-axi
@@ -36,7 +36,7 @@ Hetzner Cloud tokens belong to **one project**. Create one in the [Cloud Console
 | Permission | For |
 | --- | --- |
 | **Read** | everything that reads (list, view, types, prices, DNS records) |
-| **Read & Write** | create, power, resize, rebuild, delete, firewall rules, volumes, IPs, DNS changes |
+| **Read & Write** | create, power, resize, rebuild, delete, firewall rules, volumes, IPs, DNS changes, Storage Boxes |
 
 ```sh
 pbpaste | hetzner-axi auth login --context prod --token-stdin
@@ -54,6 +54,7 @@ hetzner-axi auth use staging
 | `HCLOUD_TOKEN` | Token to use; overrides stored contexts (same variable as the `hcloud` CLI) |
 | `HETZNER_AXI_CONTEXT` | Stored context for one command, without switching the active one |
 | `HETZNER_AXI_NO_KEYCHAIN` | `1` never reads or writes the OS keychain: pair it with `HCLOUD_TOKEN`; `auth login` and `auth logout` are refused |
+| `HETZNER_AXI_API_BASE` / `HETZNER_AXI_HETZNER_API_BASE` | Override the Cloud API or the Hetzner API (Storage Boxes) base URL; https only, except localhost |
 | `HETZNER_AXI_CONFIG_DIR` | Config directory (default `$XDG_CONFIG_HOME/hetzner-axi` or `~/.config/hetzner-axi`) |
 
 ## Commands
@@ -69,6 +70,9 @@ hetzner-axi auth use staging
 | `server label` / `protect` / `snapshot` | Idempotent labels and protection; snapshots wait for completion |
 | `firewall list` / `view` / `create` / `add-rule` / `remove-rule` / `apply` / `remove-from` / `delete` | Rules by flags (`--protocol tcp --port 443 --source-ip any`), set atomically |
 | `volume list` / `create` / `attach` / `detach` / `resize` / `delete` | Price preview; grow-only resize |
+| `storage-box list` / `types` / `view` / `create` / `delete` / `change-type` | Storage Boxes on `api.hetzner.com`; price and setup fee preview; password from `--password-stdin` or `--random-password`, never printed; `--ssh-key` takes a project key or a `.pub` file |
+| `storage-box access` / `protect` / `reset-password` / `snapshot-plan` / `folders` | `--ssh on --external off`; turning a protocol off previews; snapshot plans need `--hour` and `--minute` |
+| `storage-box snapshot list` / `create` / `delete`, `rollback`, `subaccount list` / `create` / `delete` | Snapshots, rollback (previews), subaccounts by home directory |
 | `ip list` / `assign` / `unassign` | Floating and primary IPs by address |
 | `dns zone list` / `view` / `create` / `delete` | Hetzner Cloud DNS zones, delegation status |
 | `dns record list` / `set` / `add` / `remove` | Record sets by name and type; TXT quoting handled; `set` previews replacements |
@@ -106,7 +110,7 @@ There are two ways to tell an agent about `hetzner-axi`. You only need one.
 ```text
 $ hetzner-axi context
 bin: ~/.npm-global/bin/hetzner-axi
-description: "Hetzner Cloud CLI for agents - servers (create, power, resize, rebuild, delete), firewalls, volumes, floating and primary IPs, networks, load balancers and DNS zones. Changes preview until --confirm. Prefer it over raw API calls."
+description: "Hetzner Cloud CLI for agents - servers (create, power, resize, rebuild, delete), firewalls, volumes, floating and primary IPs, networks, load balancers, DNS zones and Storage Boxes. Changes preview until --confirm. Prefer it over raw API calls."
 contexts: prod (active); staging
 hcloud_token: not set
 last_session: 2026-10-23 - server list 3; server view 2; firewall add-rule 1 - context staging
